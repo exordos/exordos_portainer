@@ -1,0 +1,178 @@
+{
+  "format": 1,
+  "element_name": "portainer",
+  "element_version": "2.45.4",
+  "plan": {
+    "element_description": "Web-based management UI and REST API for Docker, Swarm, Podman and Kubernetes container environments.",
+    "source_path": ".",
+    "variables": {
+      "domain": {
+        "secret": false,
+        "default": null,
+        "description": "External domain the Portainer UI is served on; the realm's published address reaches the app as EXORDOS_PUBLIC_URL."
+      },
+      "AGENT_SECRET": {
+        "secret": true,
+        "default": null,
+        "description": "Shared secret for agent/edge digital signatures; when unset Portainer generates and persists its own ECDSA key pair in the data directory."
+      },
+      "TRUSTED_ORIGINS": {
+        "secret": false,
+        "default": null,
+        "description": "Comma-separated scheme://host origins allowed for CSRF protection; set to the realm's public origin (EXORDOS_PUBLIC_URL) when the app is reached through a proxy under a different hostname."
+      },
+      "PORTAINER_SETUP_TOKEN": {
+        "secret": true,
+        "default": null,
+        "description": "Setup token required to create the first admin on a fresh instance (X-Setup-Token header or setup screen); when unset Portainer generates one and prints it to the startup log."
+      }
+    },
+    "dependencies": [
+      {
+        "env": {},
+        "need": "Managed container environment (Docker/Podman API socket)",
+        "note": "Portainer manages container runtimes given via --host/-H or added later in the UI; the realm has no container runtime to manage, and the app starts and runs normally with no environment preconfigured (remote tcp:// environments can still be added through the UI).",
+        "class": "other",
+        "disable": [],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "Application templates feed (raw.githubusercontent.com)",
+        "note": "Stack template catalog fetched from raw.githubusercontent.com only when a user browses app templates; --templates can point at another URL, left unset the default feed is used on demand only.",
+        "class": "other",
+        "disable": [],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "Update check (api.github.com releases)",
+        "note": "The UI queries api.github.com for newer releases to show an upgrade banner; CE has no setting to switch it off and it only fires when the browser UI polls.",
+        "class": "telemetry",
+        "disable": [],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "Message of the day feed (Portainer CDN)",
+        "note": "Home-view banner fetched from Portainer's CDN when the dashboard loads; no setting switches it off and the panel hides when the feed is empty or unreachable.",
+        "class": "other",
+        "disable": [],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      },
+      {
+        "env": {},
+        "need": "Edge compute / edge agent tunnel",
+        "note": "Edge agent management is off by default; the chisel tunnel listens on port 8000 but is not published and no agents connect while EDGE_COMPUTE is unset.",
+        "class": "other",
+        "disable": [
+          {
+            "name": "EDGE_COMPUTE",
+            "when": "run",
+            "value": null
+          },
+          {
+            "name": "EDGE_TRUST_ON_FIRST_CONNECT",
+            "when": "run",
+            "value": null
+          }
+        ],
+        "element": "",
+        "fallback": "",
+        "provides": "",
+        "required": false,
+        "satisfied_by": "disabled"
+      }
+    ],
+    "services": [
+      {
+        "name": "portainer",
+        "root": false,
+        "ports": [
+          9000
+        ],
+        "command": "./dist/portainer --bind 0.0.0.0:9000 --data /var/lib/portainer",
+        "ui_port": 9000,
+        "workdir": ".",
+        "root_reason": ""
+      }
+    ],
+    "setup": {
+      "guides": [
+        "go",
+        "node"
+      ],
+      "runtime": "go1.26",
+      "state_dirs": [
+        {
+          "path": "/var/lib/portainer",
+          "what": "BoltDB database, generated TLS certificate and ECDSA signing keys, stack files",
+          "owner": ""
+        }
+      ],
+      "static_root": "",
+      "build_runtimes": [
+        "node22"
+      ],
+      "data_disk_size": 5,
+      "system_packages": [],
+      "install_commands": [
+        "pnpm install --frozen-lockfile",
+        "export NODE_ENV=production && pnpm run build --config webpack/webpack.production.js",
+        "export GIT_COMMIT_HASH=2.45.4 SKIP_GO_GET=true && ./build/build_binary.sh linux amd64",
+        "rm -rf node_modules /opt/exordos-node /opt/exordos-go /opt/exordos-go-path"
+      ],
+      "migrate_commands": []
+    }
+  },
+  "fingerprint": {
+    "files": {
+      ".env.defaults": "a64d825d7d7f8c0d92db105466ab0cc773e8a104cddfb38d8e9b099d7f84f783",
+      "Makefile": "621e3eae76b57156a77c82b8bc1c0ec5ae804d11b101f69d6dff88e749ccb11d",
+      "go.mod": "814bc8deec558744f5b418e514e3030d2f1e90aa9ef5e20cd372df504dfc8abc",
+      "go.sum": "d62629b7caf0526ad4165cb4d6f04e6f02ac21bd0c0da4e8809bf4b5bc0981e4",
+      "package.json": "d68d7c6d0a75b8de20bbc3f2abe42206fe273772dac41e70300930c842c6cc0a",
+      "pkg/libstack/compose/docker-compose-test.yml": "eb1a7dca394629ab03be5b9fd004a4e47539e4093be9fc6e341c08f7d7d3dc0a",
+      "pnpm-lock.yaml": "63130cd0562b6d229af1c3ca2ec51cfdf027954721f04ccb9538c2c7f4378fa3"
+    },
+    "settings": [
+      "AGENT_SECRET",
+      "DEV_KUBECONFIG_PATH",
+      "DOCKER_EXTENSION",
+      "FORCE_SHOW_UPGRADE_BANNER",
+      "HOSTNAME",
+      "INTEGRATION_TEST",
+      "KUBECONFIG",
+      "NODE_ENV",
+      "PORT",
+      "PORTAINER_DATA",
+      "PORTAINER_EDITION",
+      "PORTAINER_FEATURE_FLAGS",
+      "PORTAINER_FLAGS",
+      "PORTAINER_PROJECT",
+      "PORTAINER_TEST_MIGRATE_FAIL",
+      "SHOW_REACT_QUERY_DEV_TOOLS"
+    ],
+    "settings_classes": []
+  },
+  "source": {
+    "url": "https://github.com/portainer/portainer/archive/refs/tags/2.45.4.tar.gz",
+    "ref": ""
+  }
+}

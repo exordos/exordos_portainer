@@ -1,0 +1,218 @@
+name: portainer
+tags:
+- user
+description: Web-based management UI and REST API for Docker, Swarm, Podman and Kubernetes container environments.
+schema_version: 1
+version: "{{ version }}"
+api_version: v1
+requirements:
+  core:
+    from_version: 0.6.8
+  ecosystem_realm:
+    from_version: 0.6.8
+imports:
+  var_default_cores:
+    element: $core
+    kind: resource
+    link: $core.vs.variables.$default_cores
+  var_default_ram:
+    element: $core
+    kind: resource
+    link: $core.vs.variables.$default_ram
+  core_lb:
+    element: $core
+    kind: resource
+    link: $core.network.lb.$core_lb
+  var_realm_ingress_ipv4:
+    element: $ecosystem_realm
+    link: $core.vs.variables.$realm_ingress_ipv4
+    kind: resource
+resources:
+  $core.compute.nodes:
+    portainer_node:
+      name: portainer
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      cores: $portainer.imports.$var_default_cores:value
+      ram: $portainer.imports.$var_default_ram:value
+      disk_spec:
+        kind: disks
+        disks:
+        - size: 12
+          image: "{{ images.portainer }}"
+          label: root
+        - size: $core.vs.variables.$portainer_data_disk_size:value
+          label: data
+  $core.vs.variables:
+    portainer_realm_ingress_ipv4:
+      name: portainer_realm_ingress_ipv4
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      setter:
+        kind: selector
+        selector_strategy: latest
+    portainer_realm_public_scheme:
+      name: portainer_realm_public_scheme
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      setter:
+        kind: selector
+        selector_strategy: latest
+    portainer_realm_public_record:
+      name: portainer_realm_public_record
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      setter:
+        kind: selector
+        selector_strategy: latest
+      tags:
+      - user
+    portainer_data_disk_size:
+      name: portainer_data_disk_size
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      setter:
+        kind: selector
+        selector_strategy: latest
+  $core.vs.values:
+    portainer_realm_ingress_ipv4:
+      name: portainer_realm_ingress_ipv4
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      variable: $core.vs.variables.$portainer_realm_ingress_ipv4:uuid
+      value: $portainer.imports.$var_realm_ingress_ipv4:value
+    portainer_realm_public_scheme:
+      name: portainer_realm_public_scheme
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      variable: $core.vs.variables.$portainer_realm_public_scheme:uuid
+      value: https
+    portainer_realm_public_record:
+      name: portainer_realm_public_record
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      variable: $core.vs.variables.$portainer_realm_public_record:uuid
+      value: portainer
+    portainer_data_disk_size:
+      name: portainer data disk size
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      value: 5
+      variable: $core.vs.variables.$portainer_data_disk_size:uuid
+  $core.config.configs:
+    portainer_env:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      path: /etc/portainer/portainer.env
+      target:
+        kind: node
+        node: $core.compute.nodes.$portainer_node:uuid
+      owner: root
+      group: app
+      mode: '0640'
+      on_change:
+        kind: shell
+        command: systemctl restart 'exordos_srv_portainer-*'
+      body:
+        kind: text
+        content: |
+          f"
+          # External domain the Portainer UI is served on; the realm's published address reaches the app as EXORDOS_PUBLIC_URL.
+          # domain: the deployer's own domain - none yet; the address the realm publishes the application at is EXORDOS_PUBLIC_URL.
+          # AGENT_SECRET and PORTAINER_SETUP_TOKEN are generated per deployment; the setup-token
+          # gate stays enabled (PORTAINER_NO_SETUP_TOKEN left unset), the token pasted on the setup screen.
+          AGENT_SECRET='{$core.secret.passwords.$portainer_secret_agent_secret:value}'
+          PORTAINER_SETUP_TOKEN='{$core.secret.passwords.$portainer_secret_portainer_setup_token:value}'
+          # The address users open the application at, as the realm publishes it: its base URL, allowed hosts and origins.
+          EXORDOS_PUBLIC_URL='{$core.vs.variables.$portainer_realm_public_scheme:value}://{$core.dns.domains.records.$portainer_dns:full_name}'
+          # CSRF trusted origins (TRUSTED_ORIGINS, the --trusted-origins env): the realm's published
+          # origin by default; a deployer may append their own, comma-separated scheme://host[:port],
+          # to allow the app through external addresses too.
+          TRUSTED_ORIGINS='{$core.vs.variables.$portainer_realm_public_scheme:value}://{$core.dns.domains.records.$portainer_dns:full_name}'
+          # No container runtime is preconfigured: no --host/-H (the realm has no Docker/Podman
+          # socket); local or remote (tcp://) environments are added later through the UI.
+          # Outbound calls - none has a supported off-switch in CE 2.45.4 (the upstream
+          # 'disable-external-requests' flag is not in this release's SupportedFeatureFlags,
+          # only hsts and csp are), and each fails gracefully when the node has no internet:
+          # - App templates feed (raw.githubusercontent.com): fetched only when the templates
+          #   page is browsed; --templates can point at another URL.
+          # - Update check (api.github.com): queried only when an admin's UI polls /system/version.
+          # - Message of the day (Portainer CDN): refreshed every 6h; the panel hides when unreachable.
+          # Edge compute / edge agent tunnel stays off (the plan's dependencies): EDGE_COMPUTE and
+          # EDGE_TRUST_ON_FIRST_CONNECT left unset; the chisel tunnel on port 8000 is not published.
+          "
+  $core.em.services:
+    portainer_portainer:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      name: portainer-portainer
+      path: /usr/local/libexec/elementizer/portainer/run.sh . ./dist/portainer --bind 0.0.0.0:9000 --data /var/lib/portainer
+      user: app
+      target:
+        kind: node
+        node: $core.compute.nodes.$portainer_node:uuid
+      service_type:
+        kind: simple
+        count: 1
+      target_status: enabled
+  $portainer.imports.$core_lb.backend_pools:
+    portainer_ui_pool:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      parent: $portainer.imports.$core_lb:uuid
+      endpoints:
+      - kind: host
+        host: $core.compute.nodes.$portainer_node:default_network:ipv4
+        port: 9000
+        weight: 1
+  $core.dns.domains.records:
+    portainer_dns:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      domain: b8617d7e-7ad0-4bd3-9cf4-4ee2b7a886b8
+      type: A
+      record:
+        kind: A
+        name: $core.vs.variables.$portainer_realm_public_record:value
+        address: $core.vs.variables.$portainer_realm_ingress_ipv4:value
+  $portainer.imports.$core_lb.vhosts:
+    portainer_http:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      parent: $portainer.imports.$core_lb:uuid
+      domains:
+      - $core.dns.domains.records.$portainer_dns:full_name
+      protocol: http
+      port: 80
+  $core.network.lb.$core_lb.vhosts.$portainer_http.routes:
+    portainer_ui_route:
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+      parent: $core.network.lb.$core_lb.vhosts.$portainer_http:uuid
+      condition:
+        kind: prefix
+        value: /
+        allowed_ips:
+        - 0.0.0.0/0
+        actions:
+        - kind: backend
+          pool: $core.network.lb.$core_lb.backend_pools.$portainer_ui_pool:uuid
+          protocol:
+            kind: http
+        modifiers:
+        - kind: auto_header
+          headers:
+          - Host
+          - X-Forwarded-For
+          - X-Forwarded-Port
+          - X-Forwarded-Proto
+          - X-Forwarded-Prefix
+  $core.secret.passwords:
+    portainer_secret_agent_secret:
+      name: portainer_secret_agent_secret
+      description: portainer AGENT_SECRET
+      constructor:
+        kind: plain
+      method: AUTO_HEX
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+    portainer_secret_portainer_setup_token:
+      name: portainer_secret_portainer_setup_token
+      description: portainer PORTAINER_SETUP_TOKEN
+      constructor:
+        kind: plain
+      method: AUTO_HEX
+      project_id: 12345678-c625-4fee-81d5-f691897b8142
+exports:
+  var_portainer_realm_ingress_ipv4:
+    link: $core.vs.variables.$portainer_realm_ingress_ipv4
+  var_portainer_realm_public_scheme:
+    link: $core.vs.variables.$portainer_realm_public_scheme
+  var_portainer_realm_public_record:
+    link: $core.vs.variables.$portainer_realm_public_record
+  elementizer_publication_pool_portainer_ui_pool:
+    link: $core.network.lb.$core_lb.backend_pools.$portainer_ui_pool
