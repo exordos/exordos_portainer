@@ -16,5 +16,5 @@ build:
       script: images/install.sh
       override:
         disk_size: 12G
-        memory: 6144
+        memory: 8192
   - manifest: manifests/portainer_publication.yaml.j2
